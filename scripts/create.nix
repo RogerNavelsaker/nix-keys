@@ -294,14 +294,16 @@ pog.pog {
           echo ""
           cyan "Creating tar.gz archive..."
           ORIGINAL_DIR="$(pwd)"
-          cd "$TEMP_DIR" || die "Failed to change directory"
-          tar czf "$ORIGINAL_DIR/$OUTPUT" ./* 2>/dev/null || tar czf "$ORIGINAL_DIR/$OUTPUT" *
-          cd "$ORIGINAL_DIR" || die "Failed to return to original directory"
+          case "$OUTPUT" in
+            /*) OUTPUT_PATH="$OUTPUT" ;;
+            *) OUTPUT_PATH="$ORIGINAL_DIR/$OUTPUT" ;;
+          esac
+          tar czf "$OUTPUT_PATH" -C "$TEMP_DIR" . || die "Failed to create injection archive: $OUTPUT_PATH"
 
-          ACTUAL_SIZE=$(du -h "$OUTPUT" | cut -f1)
+          ACTUAL_SIZE=$(du -h "$OUTPUT_PATH" | cut -f1)
 
           echo ""
-          green "✓ Injection archive created: $OUTPUT"
+          green "✓ Injection archive created: $OUTPUT_PATH"
           echo "  Host: $HOST"
           echo "  Size: $ACTUAL_SIZE"
           echo "  Format: tar.gz (encrypted, GPG unlock at boot)"
@@ -352,7 +354,7 @@ pog.pog {
             do_info
             ;;
           "")
-            die "Error: Action required\n\nActions:\n  archive    - Create decrypted key archive (requires Yubikey)\n  injection  - Create encrypted pass store for Ventoy (no Yubikey needed)\n  info       - Show available hosts and users\n\nFlags:\n  -H, --host HOST    - Hostname for key lookup (required)\n  -o, --output FILE  - Output filename\n  -u, --users USERS  - Users to include (comma-separated or '*')\n\nExamples:\n  create archive -H iso              # Decrypted keys (requires Yubikey)\n  create archive -H iso -u rona      # Include user keys\n  create injection -H iso            # Encrypted for Ventoy boot\n  create injection -H iso -u '*'     # Include all users\n  create info                        # List hosts/users"
+            die "Error: Action required\n\nActions:\n  archive    - Create decrypted key archive (requires Yubikey)\n  injection  - Create encrypted pass store for Ventoy (no Yubikey needed)\n  info       - Show available hosts and users\n\nFlags:\n  -H, --host HOST    - Hostname for key lookup (required)\n  -o, --output FILE  - Output filename\n  -u, --users USERS  - Users to include (comma-separated or '*')\n\nExamples:\n  create -H iso archive              # Decrypted keys (requires Yubikey)\n  create -H iso -u rona archive      # Include user keys\n  create -H iso injection            # Encrypted for Ventoy boot\n  create -H iso -u '*' injection     # Include all users\n  create info                        # List hosts/users"
             ;;
           *)
             die "Unknown action: $ACTION\nValid actions: archive, injection, info"

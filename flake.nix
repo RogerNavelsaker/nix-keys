@@ -6,11 +6,6 @@
     nixpkgs.url = "github:NixOS/nixpkgs/nixos-unstable";
     flake-utils.url = "github:numtide/flake-utils";
 
-    devshell = {
-      url = "github:numtide/devshell";
-      inputs.nixpkgs.follows = "nixpkgs";
-    };
-
     pog = {
       url = "github:jpetrucciani/pog";
       inputs.nixpkgs.follows = "nixpkgs";
@@ -26,7 +21,6 @@
     {
       nixpkgs,
       flake-utils,
-      devshell,
       git-hooks,
       pog,
       ...
@@ -34,22 +28,7 @@
     flake-utils.lib.eachDefaultSystem (
       system:
       let
-        pkgs = import nixpkgs {
-          inherit system;
-          overlays = [ devshell.overlays.default ];
-          config = {
-            # Ventoy is unfree
-            allowUnfreePredicate =
-              pkg:
-              builtins.elem (pkgs.lib.getName pkg) [
-                "ventoy"
-              ];
-            # Ventoy uses binary blobs (security concern acknowledged)
-            permittedInsecurePackages = [
-              "ventoy-1.1.07"
-            ];
-          };
-        };
+        pkgs = import nixpkgs { inherit system; };
 
         hooks = git-hooks.lib.${system}.run {
           src = ./.;
@@ -62,10 +41,24 @@
         };
       in
       {
-        checks.pre-commit = hooks;
-
+        packages = scripts;
+        apps = builtins.mapAttrs (name: package: {
+          type = "app";
+          program = "${package}/bin/${name}";
+        }) scripts;
+        checks = {
+          pre-commit = hooks;
+          genkey-pass-failure = import ./tests/genkey-pass-failure.nix {
+            inherit pkgs;
+            inherit (pog.packages.${system}) pog;
+          };
+          genkey-no-overwrite = import ./tests/genkey-no-overwrite.nix {
+            inherit pkgs;
+            inherit (pog.packages.${system}) pog;
+          };
+        };
         devShells.default = import ./shell.nix {
-          inherit pkgs hooks scripts;
+          inherit pkgs scripts;
         };
       }
     );

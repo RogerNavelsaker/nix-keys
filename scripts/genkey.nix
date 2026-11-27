@@ -4,12 +4,12 @@
 pog.pog {
   name = "genkey";
   version = "3.0.0";
-  description = "Generate SSH keys and store FlakeHub tokens (stored in pass)";
+  description = "Generate SSH keys and store them in pass";
 
   arguments = [
     {
       name = "type";
-      description = "key type: host, deploy, flakehub, or user";
+      description = "key type: host, deploy, or user";
     }
     {
       name = "name";
@@ -31,7 +31,7 @@ pog.pog {
     export PASSWORD_STORE_DIR="$PWD/private"
 
     if ${helpers.var.empty "TYPE"}; then
-      die "Error: Type required (host, deploy, flakehub, or user)"
+      die "Error: Type required (host, deploy, or user)"
     fi
 
     if ${helpers.var.empty "NAME"}; then
@@ -44,9 +44,19 @@ pog.pog {
 
     case "$TYPE" in
       host)
+        case "$NAME" in
+          *[!a-z0-9-]*|-*) die "Error: Host key name must use lowercase letters, digits, and hyphens, and start with a letter or digit" ;;
+        esac
+
         PUB_DIR="public/hosts/$NAME"
         PASS_PATH="hosts/$NAME/ssh_host_ed25519_key"
+        PASS_FILE="private/$PASS_PATH.gpg"
+        PUB_FILE="$PUB_DIR/ssh_host_ed25519_key.pub"
         KEY_FILE="$TEMP_DIR/ssh_host_ed25519_key"
+
+        if [ -e "$PASS_FILE" ] || [ -L "$PASS_FILE" ] || [ -e "$PUB_FILE" ] || [ -L "$PUB_FILE" ]; then
+          die "Host identity already exists for '$NAME'; choose a new name for rotation"
+        fi
 
         mkdir -p "$PUB_DIR"
 
@@ -54,7 +64,9 @@ pog.pog {
         ssh-keygen -t ed25519 -f "$KEY_FILE" -N "" -C "root@$NAME"
 
         cyan "Storing private key in pass (requires Yubikey)..."
-        pass insert -m "$PASS_PATH" < "$KEY_FILE"
+        if ! pass insert -m "$PASS_PATH" < "$KEY_FILE"; then
+          die "Failed to store private key in pass; refusing to publish its public key"
+        fi
 
         mv "$KEY_FILE.pub" "$PUB_DIR/ssh_host_ed25519_key.pub"
         chmod 644 "$PUB_DIR/ssh_host_ed25519_key.pub"
@@ -79,7 +91,9 @@ pog.pog {
         ssh-keygen -t ed25519 -f "$KEY_FILE" -N "" -C "deploy@$NAME"
 
         cyan "Storing private key in pass (requires Yubikey)..."
-        pass insert -m "$PASS_PATH" < "$KEY_FILE"
+        if ! pass insert -m "$PASS_PATH" < "$KEY_FILE"; then
+          die "Failed to store deploy key in pass; refusing to publish its public key"
+        fi
 
         mv "$KEY_FILE.pub" "$PUB_DIR/deploy_key_ed25519.pub"
         chmod 644 "$PUB_DIR/deploy_key_ed25519.pub"
@@ -96,24 +110,6 @@ pog.pog {
         echo "  deploy add $NAME <owner/repo>"
         ;;
 
-      flakehub)
-        PASS_PATH="hosts/$NAME/flakehub_token"
-
-        green "Storing FlakeHub token for: $NAME"
-        echo ""
-        cyan "Generate a token at: https://flakehub.com/user/settings?editview=tokens"
-        echo "Paste the token below (will be stored in pass, requires Yubikey):"
-        echo ""
-
-        pass insert "$PASS_PATH"
-
-        echo ""
-        green "✓ FlakeHub token stored"
-        echo "  Retrieve: pass show $PASS_PATH"
-        echo ""
-        cyan "Usage: determinate-nixd login token --token-file <(pass show $PASS_PATH)"
-        ;;
-
       user)
         PUB_DIR="public/home/$NAME"
         PASS_PATH="home/$NAME/id_ed25519"
@@ -125,7 +121,9 @@ pog.pog {
         ssh-keygen -t ed25519 -f "$KEY_FILE" -N "" -C "$NAME@nixos"
 
         cyan "Storing private key in pass (requires Yubikey)..."
-        pass insert -m "$PASS_PATH" < "$KEY_FILE"
+        if ! pass insert -m "$PASS_PATH" < "$KEY_FILE"; then
+          die "Failed to store user key in pass; refusing to publish its public key"
+        fi
 
         mv "$KEY_FILE.pub" "$PUB_DIR/id_ed25519.pub"
         chmod 644 "$PUB_DIR/id_ed25519.pub"
@@ -140,7 +138,7 @@ pog.pog {
         ;;
 
       *)
-        die "Error: Unknown type '$TYPE'. Valid types: host, deploy, flakehub, user"
+        die "Error: Unknown type '$TYPE'. Valid types: host, deploy, user"
         ;;
     esac
   '';
