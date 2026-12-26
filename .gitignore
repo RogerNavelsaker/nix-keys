@@ -10,6 +10,8 @@
 # Temporary files
 *.tmp
 .devenv/
+.den/.cache
+.den/.gc-root
 .direnv/
 result
 result-*
