@@ -1,0 +1,3 @@
+name = "nix-keys"
+include = ["/workspace/common/main"]
+packages = ["nx.curl"]
